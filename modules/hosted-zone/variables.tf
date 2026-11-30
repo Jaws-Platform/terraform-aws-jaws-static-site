@@ -41,7 +41,7 @@ variable "caa_ttl" {
 }
 
 variable "txt_records" {
-  description = "Zone-level TXT records that belong to the zone owner rather than to a project, such as domain-verification tokens (`_github-pages-challenge-<user>`) or SPF. Keyed by the record name relative to the zone (`@` for the apex); each value is the list of strings for that record. Pass bare strings; the AWS provider adds the quotes Route 53 wants."
+  description = "Zone-level TXT records that belong to the zone owner rather than to a project, such as domain-verification tokens (`_github-pages-challenge-<user>`) or SPF. Keyed by the record name relative to the zone (`@` for the apex); each value is the list of strings for that record. Pass bare strings of 1 to 2048 characters without a double quote; the AWS provider adds the quotes Route 53 wants, and the module splits a string over 255 characters into the 255-character chunks Route 53 requires (a 4096-bit DKIM key is about 800 characters)."
   type        = map(list(string))
   default     = {}
 
@@ -62,8 +62,8 @@ variable "txt_records" {
   }
 
   validation {
-    condition     = alltrue([for _, values in var.txt_records : alltrue([for s in values : length(s) > 0 && length(s) <= 255 && !strcontains(s, "\"")])])
-    error_message = "every TXT string must be 1 to 255 characters and contain no double quotes; the AWS provider adds the quotes Route 53 needs."
+    condition     = alltrue([for _, values in var.txt_records : alltrue([for s in values : length(s) > 0 && length(s) <= 2048 && !strcontains(s, "\"")])])
+    error_message = "every TXT string must be 1 to 2048 characters and contain no double quotes; the AWS provider adds the quotes Route 53 needs, and the module splits a string over 255 characters."
   }
 }
 
@@ -75,6 +75,49 @@ variable "txt_ttl" {
   validation {
     condition     = var.txt_ttl >= 0 && floor(var.txt_ttl) == var.txt_ttl
     error_message = "txt_ttl must be a non-negative whole number of seconds."
+  }
+}
+
+variable "mx_records" {
+  description = "Zone-level MX records, keyed by the record name relative to the zone (`@` for the apex); each value is the list of mail exchangers for that name. Hosts are lowercase without a trailing dot, for example `mx.example.net`."
+  type        = map(list(object({ priority = number, host = string })))
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for k, _ in var.mx_records :
+      k == "@" || (
+        can(regex("^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$", k))
+        && k != var.name && !endswith(k, ".${var.name}")
+      )
+    ])
+    error_message = "every mx_records key must be `@` or a lowercase record name relative to the zone (e.g. `mail`), not a FQDN."
+  }
+
+  validation {
+    condition     = alltrue([for _, values in var.mx_records : length(values) > 0])
+    error_message = "every mx_records entry needs at least one mail exchanger."
+  }
+
+  validation {
+    condition     = alltrue([for _, values in var.mx_records : alltrue([for v in values : v.priority >= 0 && v.priority <= 65535 && floor(v.priority) == v.priority])])
+    error_message = "every MX priority must be a whole number from 0 to 65535."
+  }
+
+  validation {
+    condition     = alltrue([for _, values in var.mx_records : alltrue([for v in values : can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", v.host))])])
+    error_message = "every MX host must be a lowercase FQDN without a trailing dot (e.g. `mx.example.net`), so Route 53's read-back matches the configuration."
+  }
+}
+
+variable "mx_ttl" {
+  description = "TTL in seconds of the MX records."
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.mx_ttl >= 0 && floor(var.mx_ttl) == var.mx_ttl
+    error_message = "mx_ttl must be a non-negative whole number of seconds."
   }
 }
 

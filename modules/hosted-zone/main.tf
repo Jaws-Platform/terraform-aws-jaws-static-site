@@ -16,7 +16,7 @@ resource "aws_route53_zone" "this" {
 }
 
 # Zone-level CAA record. The stacks of the sites served under the zone own
-# every record in it except this one and the TXT records below.
+# every record in it except this one and the TXT and MX records below.
 resource "aws_route53_record" "caa" {
   count = length(var.caa_issuers) > 0 ? 1 : 0
 
@@ -32,7 +32,9 @@ resource "aws_route53_record" "caa" {
 # to the zone owner, not to a project. Values are passed bare: the AWS
 # provider wraps each TXT string in the double quotes Route 53 wants and
 # strips them again on read, so quoting here would double them and Route 53
-# would reject the change.
+# would reject the change. A string over 255 characters (a DKIM key, say) is
+# split into 255-character chunks joined by `""`, which is how the provider
+# takes a value Route 53 stores as several strings.
 resource "aws_route53_record" "txt" {
   for_each = var.txt_records
 
@@ -41,5 +43,19 @@ resource "aws_route53_record" "txt" {
   type    = "TXT"
   ttl     = var.txt_ttl
 
-  records = each.value
+  records = [for s in each.value : length(s) <= 255 ? s : join("\"\"", [for i in range(0, length(s), 255) : substr(s, i, 255)])]
+}
+
+# Zone-level MX records. Values are "<priority> <host>" with the host as given,
+# without a trailing dot; the variable validation keeps it lowercase so Route
+# 53's read-back never differs.
+resource "aws_route53_record" "mx" {
+  for_each = var.mx_records
+
+  zone_id = aws_route53_zone.this.zone_id
+  name    = each.key == "@" ? var.name : "${each.key}.${var.name}"
+  type    = "MX"
+  ttl     = var.mx_ttl
+
+  records = [for v in each.value : "${v.priority} ${v.host}"]
 }

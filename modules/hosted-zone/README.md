@@ -3,7 +3,7 @@
 Part of [`Jaws-Platform/jaws-static-site/aws`](https://registry.terraform.io/modules/Jaws-Platform/jaws-static-site/aws/latest) · [Registry](https://registry.terraform.io/modules/Jaws-Platform/jaws-static-site/aws/latest/submodules/hosted-zone) · [Source](https://github.com/Jaws-Platform/terraform-aws-jaws-static-site/tree/main/modules/hosted-zone)
 
 A public Route 53 hosted zone and its zone-level records: a CAA record and
-any TXT records the zone owner holds. It is typically applied once per
+any TXT and MX records the zone owner holds. It is typically applied once per
 domain. The stacks of the sites served under the domain create their own
 records inside it, as
 [`static-site`](https://registry.terraform.io/modules/Jaws-Platform/jaws-static-site/aws/latest/submodules/static-site)
@@ -25,6 +25,16 @@ sees first in the console.
   53 wants (and strips them on read), so quoting them yourself doubles the
   quotes and Route 53 rejects the record. Verification tokens stay valid only
   while the record exists, so keep them here rather than adding them by hand.
+  A string may be up to 2048 characters. Route 53 stores a string of at most
+  255 characters, so the module splits a longer one (a 4096-bit DKIM key is
+  about 800) into 255-character chunks joined by `""`, as the AWS provider
+  documents; a string of 255 characters or fewer is passed through unchanged.
+  A double quote is refused in any string, because the split relies on there
+  being none.
+- `mx_records` creates one MX record per entry, keyed like `txt_records`, with
+  a `<priority> <host>` value per mail exchanger. Hosts are lowercase and
+  carry no trailing dot, and the module refuses otherwise so Route 53's
+  read-back never differs from the configuration.
 
 ## `prevent_destroy` is hard-coded
 
@@ -100,6 +110,7 @@ No modules.
 | Name | Type |
 | ---- | ---- |
 | [aws_route53_record.caa](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
+| [aws_route53_record.mx](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_route53_record.txt](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record) | resource |
 | [aws_route53_zone.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_zone) | resource |
 
@@ -112,8 +123,10 @@ No modules.
 | caa\_issuers | Certificate authorities allowed to issue for the zone and its subdomains, as CAA `issue` domains. The default is the four Amazon CAs that ACM needs. An empty list creates no CAA record. | `list(string)` | <pre>[<br/>  "amazon.com",<br/>  "amazontrust.com",<br/>  "awstrust.com",<br/>  "amazonaws.com"<br/>]</pre> | no |
 | caa\_ttl | TTL in seconds of the CAA record. | `number` | `300` | no |
 | component | Value of the `Component` tag on the zone. | `string` | `"dns"` | no |
+| mx\_records | Zone-level MX records, keyed by the record name relative to the zone (`@` for the apex); each value is the list of mail exchangers for that name. Hosts are lowercase without a trailing dot, for example `mx.example.net`. | `map(list(object({ priority = number, host = string })))` | `{}` | no |
+| mx\_ttl | TTL in seconds of the MX records. | `number` | `300` | no |
 | name\_tag | Value of the zone's `Name` tag. Left `null`, it falls back to `name`. Set it to an existing zone's current `Name` tag to adopt the zone without a tag change. | `string` | `null` | no |
-| txt\_records | Zone-level TXT records that belong to the zone owner rather than to a project, such as domain-verification tokens (`_github-pages-challenge-<user>`) or SPF. Keyed by the record name relative to the zone (`@` for the apex); each value is the list of strings for that record. Pass bare strings; the AWS provider adds the quotes Route 53 wants. | `map(list(string))` | `{}` | no |
+| txt\_records | Zone-level TXT records that belong to the zone owner rather than to a project, such as domain-verification tokens (`_github-pages-challenge-<user>`) or SPF. Keyed by the record name relative to the zone (`@` for the apex); each value is the list of strings for that record. Pass bare strings of 1 to 2048 characters without a double quote; the AWS provider adds the quotes Route 53 wants, and the module splits a string over 255 characters into the 255-character chunks Route 53 requires (a 4096-bit DKIM key is about 800 characters). | `map(list(string))` | `{}` | no |
 | txt\_ttl | TTL in seconds of the TXT records. | `number` | `300` | no |
 
 ## Outputs
