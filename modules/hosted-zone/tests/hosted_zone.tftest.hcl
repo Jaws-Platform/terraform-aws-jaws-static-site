@@ -256,3 +256,180 @@ run "rejects_fqdn_txt_key" {
 
   expect_failures = [var.txt_records]
 }
+
+run "no_mx_records_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_route53_record.mx) == 0
+    error_message = "without mx_records the module creates no MX record"
+  }
+}
+
+run "mx_record_at_the_apex" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = 10, host = "mx.example.net" }, { priority = 20, host = "mx2.example.net" }] }
+  }
+
+  assert {
+    condition = (
+      aws_route53_record.mx["@"].name == "acme-corp.example" &&
+      aws_route53_record.mx["@"].type == "MX" &&
+      aws_route53_record.mx["@"].ttl == 300 &&
+      aws_route53_record.mx["@"].zone_id == "Z0123456789ABCDEFGHIJ"
+    )
+    error_message = "the @ key is the zone apex, with TTL 300"
+  }
+
+  assert {
+    condition     = aws_route53_record.mx["@"].records == toset(["10 mx.example.net", "20 mx2.example.net"])
+    error_message = "each exchanger becomes `<priority> <host>`"
+  }
+}
+
+run "mx_ttl_is_configurable" {
+  command = plan
+
+  variables {
+    mx_records = { "mail" = [{ priority = 10, host = "mx.example.net" }] }
+    mx_ttl     = 60
+  }
+
+  assert {
+    condition     = aws_route53_record.mx["mail"].ttl == 60 && aws_route53_record.mx["mail"].name == "mail.acme-corp.example"
+    error_message = "mx_ttl must set the MX record TTL"
+  }
+}
+
+run "rejects_mx_with_no_values" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_mx_priority_negative" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = -1, host = "mx.example.net" }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_mx_priority_too_large" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = 65536, host = "mx.example.net" }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_mx_priority_fractional" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = 1.5, host = "mx.example.net" }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_mx_host_with_trailing_dot" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = 10, host = "mx.example.net." }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_uppercase_mx_host" {
+  command = plan
+
+  variables {
+    mx_records = { "@" = [{ priority = 10, host = "MX.example.net" }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "rejects_fqdn_mx_key" {
+  command = plan
+
+  variables {
+    mx_records = { "acme-corp.example" = [{ priority = 10, host = "mx.example.net" }] }
+  }
+
+  expect_failures = [var.mx_records]
+}
+
+run "long_txt_value_is_split" {
+  command = plan
+
+  variables {
+    txt_records = { "mail._domainkey" = [replace(format("%0600d", 0), "0", "a")] }
+  }
+
+  assert {
+    condition = aws_route53_record.txt["mail._domainkey"].records == toset([
+      "${replace(format("%0255d", 0), "0", "a")}\"\"${replace(format("%0255d", 0), "0", "a")}\"\"${replace(format("%090d", 0), "0", "a")}"
+    ])
+    error_message = "a 600-character value must become chunks of 255, 255 and 90 joined by \"\""
+  }
+}
+
+run "txt_value_of_255_is_unchanged" {
+  command = plan
+
+  variables {
+    txt_records = { "mail._domainkey" = [replace(format("%0255d", 0), "0", "a")] }
+  }
+
+  assert {
+    condition     = aws_route53_record.txt["mail._domainkey"].records == toset([replace(format("%0255d", 0), "0", "a")])
+    error_message = "a value of 255 characters must pass through unchanged"
+  }
+}
+
+run "txt_value_of_2048_is_accepted" {
+  command = plan
+
+  variables {
+    txt_records = { "mail._domainkey" = [replace(format("%02048d", 0), "0", "a")] }
+  }
+
+  assert {
+    condition     = length(aws_route53_record.txt) == 1
+    error_message = "a value of 2048 characters is accepted"
+  }
+}
+
+run "rejects_txt_value_over_2048" {
+  command = plan
+
+  variables {
+    txt_records = { "mail._domainkey" = [replace(format("%02049d", 0), "0", "a")] }
+  }
+
+  expect_failures = [var.txt_records]
+}
+
+run "rejects_quote_in_a_long_txt_value" {
+  command = plan
+
+  variables {
+    txt_records = { "mail._domainkey" = ["${replace(format("%0300d", 0), "0", "a")}\"b"] }
+  }
+
+  expect_failures = [var.txt_records]
+}

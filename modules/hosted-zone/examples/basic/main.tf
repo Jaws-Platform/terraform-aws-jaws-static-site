@@ -37,7 +37,13 @@ module "zone" {
   # comes from https://github.com/settings/pages; pass it bare, the provider
   # adds the quotes.
   txt_records = {
+    "@"                               = ["v=spf1 include:spf.example.net -all"]
     "_github-pages-challenge-octocat" = ["0123456789abcdef0123456789abcd"]
+  }
+
+  # Mail for the apex.
+  mx_records = {
+    "@" = [{ priority = 10, host = "mx.example.net" }]
   }
 }
 
