@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/Jaws-Platform/terraform-aws-jaws-static-site/compare/v0.1.2...v0.2.0) (2026-11-30)
+
+
+### Features
+
+* **hosted-zone:** publish mx records and txt values longer than 255 characters ([#14](https://github.com/Jaws-Platform/terraform-aws-jaws-static-site/issues/14)) ([4f706af](https://github.com/Jaws-Platform/terraform-aws-jaws-static-site/commit/4f706af9af0fa79b774f86fcd52ee970cfc13157))
+
 ## [0.1.2](https://github.com/Jaws-Platform/terraform-aws-jaws-static-site/compare/v0.1.1...v0.1.2) (2026-11-20)
 
 
